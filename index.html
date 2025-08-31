@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>二進位轉換大挑戰</title>
+    <style>
+        :root{
+            --bg-color:#2c3e50;
+            --container-bg:#34495e;
+            --text-color:#e74c3c;
+            --accent-color:#2c3e50;
+            --light-text:#ecf0f1;
+            --correct-color:#2ecc71;
+            --wrong-color:#e74c3c;
+            --shadow-color:rgba(0,0,0,0.2);
+            --beginner-color:#2980b9;
+            --advanced-color:#c0392b;
+        }
+        body{
+            font-family:'Noto Sans TC', sans-serif;
+            background-color:var(--bg-color);
+            color:var(--light-text);
+            display:flex;
+            justify-content:center;
+            align-items:center;
+            height:100vh;
+            margin:0;
+            user-select:none;
+        }
+        .game-container{
+            background-color:var(--container-bg);
+            padding:20px 30px;
+            border-radius:20px;
+            box-shadow:0 8px 25px var(--shadow-color);
+            text-align:center;
+            width:90%;
+            max-width:380px;
+        }
+        h1{ color:var(--text-color); margin:10px 0 20px;}
+        .stats-container{ display:flex; justify-content:space-around; margin-bottom:20px; font-size:1.4em;}
+        .stat{ background-color:var(--accent-color); padding:10px 15px; border-radius:10px;}
+        #timer,#score{ font-weight:bold; color:#f1c40f;}
+        .question-box{ background-color:var(--accent-color); padding:15px; border-radius:10px; margin-bottom:20px; min-height:80px; display:flex; justify-content:center; align-items:center; flex-direction:column;}
+        #question-prompt{ font-size:1em; margin-bottom:8px; color:#bdc3c7;}
+        #question{ font-size:2em; font-weight:bold; color:#fff; letter-spacing:2px;}
+        #final-message{ font-size:1.8em; font-weight:bold; color:var(--text-color); padding:10px 0;}
+        .input-area{ margin-bottom:15px;}
+        #answer-input{
+            width:100%;
+            box-sizing:border-box;
+            padding:10px;
+            font-size:1.8em;
+            text-align:center;
+            border:2px solid var(--accent-color);
+            background-color:var(--bg-color);
+            color:var(--light-text);
+            border-radius:10px;
+            outline:none;
+            transition:all .3s ease;
+        }
+        #answer-input.correct{ border-color:var(--correct-color); box-shadow:0 0 10px var(--correct-color);}
+        #answer-input.wrong{ border-color:var(--wrong-color); box-shadow:0 0 10px var(--wrong-color);}
+        .actions-container{ display:flex; gap:10px;}
+        .numpad{ flex:3; display:grid; grid-template-columns:repeat(3,1fr); gap:10px;}
+        .side-buttons{ flex:1; display:flex; flex-direction:column; gap:10px;}
+        .numpad-btn{
+            padding:15px 0;
+            font-size:1.5em;
+            border:none;
+            border-radius:10px;
+            background-color:var(--accent-color);
+            color:var(--light-text);
+            cursor:pointer;
+            transition:background-color .2s;
+            user-select:none;
+        }
+        .numpad-btn:hover{ background-color:#3e5772;}
+        .side-buttons .numpad-btn{ flex:1;}
+        #submit-btn{ background-color:#27ae60; font-weight:bold;}
+        #submit-btn:hover{ background-color:#2ecc71;}
+        #mode-selection{ display:flex; flex-direction:column; gap:15px; margin-top:20px; }
+        .mode-btn{ width:100%; padding:15px; font-size:1.5em; border:none; border-radius:10px; color:white; cursor:pointer; transition:opacity .2s;}
+        .mode-btn:hover{ opacity:.85;}
+        #beginner-btn{ background-color:var(--beginner-color); }
+        #advanced-btn{ background-color:var(--advanced-color); }
+        #play-again-btn{ background-color:#8e44ad; margin-top:15px;}
+        .hidden{ display:none; }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="game-container">
+        <h1>二進位轉換大挑戰</h1>
+
+        <!-- 遊戲主畫面 -->
+        <div id="game-area" class="hidden">
+            <div class="stats-container">
+                <div class="stat">時間: <span id="timer">60</span>s</div>
+                <div class="stat">分數: <span id="score">0</span></div>
+            </div>
+
+            <div class="question-box">
+                <div id="question-prompt"></div>
+                <div id="question"></div>
+                <div id="final-message" class="hidden"></div>
+            </div>
+
+            <div id="game-controls">
+                <div class="input-area">
+                    <input type="text" id="answer-input" placeholder="請輸入答案" inputmode="numeric" pattern="\d*">
+                </div>
+                <div class="actions-container">
+                    <div class="numpad">
+                        <button class="numpad-btn" data-key="1">1</button>
+                        <button class="numpad-btn" data-key="2">2</button>
+                        <button class="numpad-btn" data-key="3">3</button>
+                        <button class="numpad-btn" data-key="4">4</button>
+                        <button class="numpad-btn" data-key="5">5</button>
+                        <button class="numpad-btn" data-key="6">6</button>
+                        <button class="numpad-btn" data-key="7">7</button>
+                        <button class="numpad-btn" data-key="8">8</button>
+                        <button class="numpad-btn" data-key="9">9</button>
+                        <button class="numpad-btn" data-key=""></button>
+                        <button class="numpad-btn" data-key="0">0</button>
+                        <button class="numpad-btn" data-key=""></button>
+                    </div>
+                    <div class="side-buttons">
+                        <button class="numpad-btn" id="clear-btn">C</button>
+                        <button class="numpad-btn" id="backspace-btn">←</button>
+                        <button class="numpad-btn" id="submit-btn">確認</button>
+                    </div>
+                </div>
+            </div>
+
+            <button id="play-again-btn" class="mode-btn hidden">再玩一次</button>
+        </div>
+
+        <!-- 模式選擇畫面 -->
+        <div id="mode-selection">
+            <div id="initial-prompt" style="font-size:1.2em; margin-bottom:1em;">請選擇挑戰模式</div>
+            <button id="beginner-btn" class="mode-btn">初階模式</button>
+            <button id="advanced-btn" class="mode-btn">進階模式</button>
+        </div>
+    </div>
+
+    <script>
+        // 元素
+        const timerEl = document.getElementById('timer');
+        const scoreEl = document.getElementById('score');
+        const questionPromptEl = document.getElementById('question-prompt');
+        const questionEl = document.getElementById('question');
+        const finalMessageEl = document.getElementById('final-message');
+        const answerInput = document.getElementById('answer-input');
+
+        const numericButtons = document.querySelectorAll('.numpad .numpad-btn[data-key]:not([data-key=""])');
+        const clearBtn = document.getElementById('clear-btn');
+        const backspaceBtn = document.getElementById('backspace-btn');
+        const submitBtn = document.getElementById('submit-btn');
+
+        const gameAreaEl = document.getElementById('game-area');
+        const modeSelectionEl = document.getElementById('mode-selection');
+        const beginnerBtn = document.getElementById('beginner-btn');
+        const advancedBtn = document.getElementById('advanced-btn');
+        const initialPromptEl = document.getElementById('initial-prompt');
+        const gameControlsEl = document.getElementById('game-controls');
+        const playAgainBtn = document.getElementById('play-again-btn');
+
+        // 狀態
+        let score = 0;
+        let timeLeft = 60;
+        let timerInterval = null;
+        let currentAnswer = '';
+        let difficulty = '';
+
+        // 開始遊戲（強制隱藏模式選擇區）
+        function startGame(level) {
+            difficulty = level;
+            score = 0;
+            timeLeft = 60;
+            scoreEl.textContent = score;
+            timerEl.textContent = timeLeft;
+
+            // 強制 inline 隱藏模式選擇整區（避免被 CSS 覆寫）
+            modeSelectionEl.style.display = 'none';
+
+            // 顯示遊戲主畫面
+            gameAreaEl.style.display = 'block';
+            gameAreaEl.classList.remove('hidden');
+
+            // reset UI
+            finalMessageEl.classList.add('hidden');
+            questionEl.classList.remove('hidden');
+            questionPromptEl.classList.remove('hidden');
+            gameControlsEl.classList.remove('hidden');
+            playAgainBtn.classList.add('hidden');
+
+            answerInput.disabled = false;
+            answerInput.value = '';
+            answerInput.classList.remove('correct', 'wrong');
+            answerInput.focus();
+
+            generateQuestion();
+
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(updateTimer, 1000);
+        }
+
+        // 更新倒數
+        function updateTimer() {
+            timeLeft--;
+            timerEl.textContent = timeLeft;
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }
+
+        // 結束遊戲（只顯示再玩一次）
+        function endGame() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+            answerInput.disabled = true;
+            answerInput.value = '';
+            questionEl.classList.add('hidden');
+            questionPromptEl.classList.add('hidden');
+            gameControlsEl.classList.add('hidden');
+            finalMessageEl.classList.remove('hidden');
+            finalMessageEl.innerHTML = `時間到！<br>你答對了 ${score} 題`;
+            playAgainBtn.classList.remove('hidden');
+        }
+
+        // 產生題目
+        function generateQuestion() {
+            answerInput.value = '';
+            answerInput.classList.remove('correct', 'wrong');
+
+            const maxNumber = (difficulty === 'beginner') ? 16 : 100;
+            const decimalNumber = Math.floor(Math.random() * maxNumber) + 1;
+
+            if (Math.random() > 0.5) {
+                // 十進位 -> 二進位
+                questionPromptEl.textContent = '將下面的十進位數字轉換為二進位';
+                questionEl.textContent = decimalNumber.toString();
+                currentAnswer = decimalNumber.toString(2);
+            } else {
+                // 二進位 -> 十進位
+                const binaryString = decimalNumber.toString(2);
+                questionPromptEl.textContent = '將下面的二進位數字轉換為十進位';
+                questionEl.textContent = binaryString;
+                currentAnswer = decimalNumber.toString();
+            }
+            answerInput.focus();
+        }
+
+        // 檢查答案
+        function checkAnswer() {
+            const userAnswer = answerInput.value.trim();
+            if (userAnswer === '') return;
+            if (userAnswer === currentAnswer) {
+                score++;
+                scoreEl.textContent = score;
+                answerInput.classList.add('correct');
+            } else {
+                answerInput.classList.add('wrong');
+            }
+            setTimeout(generateQuestion, 400);
+        }
+
+        // 綁定事件
+        beginnerBtn.addEventListener('click', () => startGame('beginner'));
+        advancedBtn.addEventListener('click', () => startGame('advanced'));
+
+        // 再玩一次 -> 顯示模式選擇（強制 inline 顯示）
+        playAgainBtn.addEventListener('click', () => {
+            // 隱藏遊戲區塊
+            gameAreaEl.style.display = 'none';
+            gameAreaEl.classList.add('hidden');
+
+            // 顯示模式選擇區 (inline display = flex)
+            modeSelectionEl.style.display = 'flex';
+            initialPromptEl.textContent = '再來一場挑戰！';
+            // 確保提示與按鈕可見（清除 inline hidden）
+            initialPromptEl.style.display = '';
+            beginnerBtn.style.display = '';
+            advancedBtn.style.display = '';
+
+            // 隱藏 play again 按鈕直到下一場結束
+            playAgainBtn.classList.add('hidden');
+            finalMessageEl.classList.add('hidden');
+        });
+
+        // 數字按鈕（只綁定有 data-key 的）
+        numericButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const key = btn.getAttribute('data-key');
+                if (key && key !== '') {
+                    answerInput.value += key;
+                }
+                answerInput.focus();
+            });
+        });
+
+        // 側邊按鈕
+        clearBtn.addEventListener('click', () => {
+            answerInput.value = '';
+            answerInput.focus();
+        });
+        backspaceBtn.addEventListener('click', () => {
+            answerInput.value = answerInput.value.slice(0, -1);
+            answerInput.focus();
+        });
+        submitBtn.addEventListener('click', () => {
+            checkAnswer();
+            answerInput.focus();
+        });
+
+        // 鍵盤輸入限制：只允許數字、退格、Enter
+        answerInput.addEventListener('keydown', (e) => {
+            if (!((e.key >= '0' && e.key <= '9') || e.key === 'Backspace' || e.key === 'Enter')) {
+                e.preventDefault();
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                checkAnswer();
+            }
+        });
+
+        // 初次載入狀態
+        window.addEventListener('load', () => {
+            modeSelectionEl.style.display = 'flex'; // 顯示模式選擇
+            gameAreaEl.style.display = 'none';      // 隱藏遊戲主畫面
+            playAgainBtn.classList.add('hidden');
+            finalMessageEl.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
