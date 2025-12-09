@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>都卜勒效應模擬 (HTML版)</title>
+    <style>
+        body {
+            background-color: #222;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h2 { margin-bottom: 10px; color: #ddd; }
+        canvas {
+            background-color: #000;
+            border: 2px solid #555;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+            cursor: crosshair;
+        }
+        .controls-container {
+            width: 900px;
+            background: #333;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+        .control-group { margin-bottom: 15px; border-bottom: 1px solid #555; padding-bottom: 15px; }
+        .control-group:last-child { border-bottom: none; }
+        .group-title { font-weight: bold; color: #ccc; margin-bottom: 8px; display: block; }
+        
+        button {
+            padding: 8px 15px;
+            margin: 0 5px;
+            cursor: pointer;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+        button:hover { background: #45a049; transform: scale(1.05); }
+        button.stop { background: #f44336; }
+        button.stop:hover { background: #d32f2f; }
+        button.action { background: #2196F3; }
+        button.action:hover { background: #1976D2; }
+
+        .info-text { font-size: 0.9em; color: #aaa; line-height: 1.5; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h2>都卜勒效應模擬 (Doppler Effect) - 頻率數值版</h2>
+    
+    <!-- 畫布：模擬 VPython 的 scene -->
+    <canvas id="simCanvas" width="1200" height="600"></canvas>
+
+    <div class="controls-container">
+        
+        <div class="control-group">
+            <span class="group-title">系統控制：</span>
+            <button id="btnToggle" class="action">暫停</button>
+            <span style="margin-left: 20px;">原始頻率 f0 = <span id="txtF0">1.25</span> Hz (波源靜止時)</span>
+        </div>
+
+        <div class="control-group">
+            <span class="group-title">紅色車子 (聲源) - 控制：</span>
+            <button onclick="setSourceLeft()">&#60;&#60; 向左定速</button>
+            <button onclick="setSourceStop()" class="stop">停止</button>
+            <button onclick="setSourceRight()">向右定速 &#62;&#62;</button>
+            <span style="margin: 0 15px; color: #555;">|</span>
+            <button onclick="accelSourceLeft()">&#60;&#60; 加速 (a=-0.5)</button>
+            <button onclick="stopAccel()" class="stop">停止加速</button>
+            <button onclick="accelSourceRight()">加速 (a=+0.5) &#62;&#62;</button>
+        </div>
+
+        <div class="control-group">
+            <span class="group-title">黃色觀察者 (主軸) 控制：</span>
+            <button onclick="setObsLeft()">&#60;&#60; 向左</button>
+            <button onclick="setObsStop()" class="stop">停止</button>
+            <button onclick="setObsRight()">向右 &#62;&#62;</button>
+        </div>
+
+        <div class="info-text">
+            說明：<br>
+            1. 畫面顯示的頻率是根據即時速度計算的理論值。<br>
+            2. 當車子從遠處接近時，因為角度極小，側邊觀察者的頻率會很高(接近正面)。<br>
+            3. 當車子正要經過側邊觀察者瞬間(連線垂直)，相對速度分量為0，頻率會瞬間降回原始頻率，這也是產生「救護車經過時音調急劇下降」的原因。
+        </div>
+    </div>
+
+<script>
+    // --- 1. 場景初始化參數 (對應 VPython) ---
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // VPython 的 range = 18，代表視野寬度約為 36 單位 (-18 ~ 18)
+    // Canvas 寬度 1200，比例尺 scale 約為 1200 / 36 = 33.33 px/unit
+    const SCALE = 30; 
+    const CENTER_X = canvas.width / 2 - (5 * SCALE); // 對應 scene.center.x = 5
+    const CENTER_Y = canvas.height / 2 + (-4 * SCALE); // 對應 scene.center.y = -4 (Canvas Y軸向下為正，需反轉)
+
+    // 物理參數
+    const SPEED_OF_SOUND = 5; // m/s
+    const DT = 0.01;          // s
+    const WAVE_INTERVAL = 0.8;
+    const SOURCE_FREQ = 1.0 / WAVE_INTERVAL;
+    
+    document.getElementById('txtF0').innerText = SOURCE_FREQ.toFixed(2);
+
+    // 狀態變數
+    let time = 0;
+    let running = true;
+    let lastWaveTime = -WAVE_INTERVAL; // 讓一開始就發波
+
+    // --- 輔助函數：座標轉換 ---
+    // 將物理世界座標 (x, y) 轉為 Canvas 座標 (cx, cy)
+    function toCanvas(x, y) {
+        return {
+            x: CENTER_X + x * SCALE,
+            y: CENTER_Y - y * SCALE // VPython Y向上為正，Canvas Y向下為正
+        };
+    }
+
+    // --- 3. 建立物件 (資料結構) ---
+    
+    // 聲源 (紅色車子)
+    const source = {
+        x: -15, y: 0,
+        vx: 0, vy: 0,
+        ax: 0, ay: 0,
+        width: 1.5, height: 0.6,
+        color: '#FF0000'
+    };
+
+    // 觀察者群組
+    const observers = [
+        { name: "正面", x: 10, y: 0, vx: 0, r: 0.2, color: '#FFFF00', baseColor: '#FFFF00', f: 0, labelOffY: -40 },
+        { name: "側向(近)", x: 10, y: -2.5, vx: 0, r: 0.2, color: '#00FFFF', baseColor: '#00FFFF', f: 0, labelOffY: 40 },
+        { name: "側向(遠)", x: 10, y: -10, vx: 0, r: 0.2, color: '#00FF00', baseColor: '#00FF00', f: 0, labelOffY: 40 }
+    ];
+
+    let waves = []; // 存放波的陣列 {x, y, r}
+
+    // --- 4. 物理計算與繪圖核心 ---
+
+    // 向量運算輔助
+    function mag(x, y) { return Math.sqrt(x*x + y*y); }
+    function dot(x1, y1, x2, y2) { return x1*x2 + y1*y2; }
+
+    // 都卜勒計算函數
+    function calcDoppler(srcX, srcVx, obsX, obsY, obsVx) {
+        // r_vec
+        let dx = obsX - srcX;
+        let dy = obsY - source.y; // source.y 恆為 0
+        let dist = mag(dx, dy);
+
+        if (dist < 0.1) return SOURCE_FREQ;
+
+        // 單位向量 r_hat
+        let ux = dx / dist;
+        let uy = dy / dist;
+
+        // 速度投影
+        // source 只有 x 方向速度 (srcVx)
+        let v_s_proj = srcVx * ux; 
+        
+        // obs 只有 x 方向速度 (obsVx)
+        let v_o_proj = obsVx * ux;
+
+        // 公式
+        let denominator = SPEED_OF_SOUND - v_s_proj;
+        
+        if (denominator <= 0.05) return -1; // 音爆
+
+        let numerator = SPEED_OF_SOUND - v_o_proj;
+        return SOURCE_FREQ * (numerator / denominator);
+    }
+
+    function update() {
+        if (!running) return;
+
+        // A. 物理運動更新
+        source.vx += source.ax * DT;
+        source.x += source.vx * DT;
+        
+        // 更新觀察者 (只有第一個黃色觀察者會動)
+        observers[0].x += observers[0].vx * DT;
+
+        // B. 計算頻率
+        observers.forEach(obs => {
+            obs.f = calcDoppler(source.x, source.vx, obs.x, obs.y, obs.vx);
+        });
+
+        // C. 波紋產生
+        if (time - lastWaveTime >= WAVE_INTERVAL) {
+            waves.push({ x: source.x, y: source.y, r: 0.1 });
+            lastWaveTime = time;
+        }
+
+        // D. 波紋擴散與閃爍偵測
+        // 重置顏色
+        observers.forEach(obs => obs.color = obs.baseColor);
+
+        for (let i = waves.length - 1; i >= 0; i--) {
+            let w = waves[i];
+            w.r += SPEED_OF_SOUND * DT;
+
+            // 碰撞偵測 (閃爍)
+            observers.forEach(obs => {
+                let dx = obs.x - w.x;
+                let dy = obs.y - w.y;
+                let d = mag(dx, dy);
+                
+                // 模擬 VPython: abs(d - w.radius) < obs.radius * 1.5
+                if (Math.abs(d - w.r) < obs.r * 1.5) {
+                    obs.color = '#FFFFFF'; // 變白 (emissive)
+                }
+            });
+
+            // 移除太遠的波
+            if (w.r > 80) waves.splice(i, 1);
+        }
+
+        time += DT;
+    }
+
+    function draw() {
+        // 清空畫面
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 1. 畫主軸參考線
+        let lineStart = toCanvas(-50, 0);
+        let lineEnd = toCanvas(50, 0);
+        ctx.beginPath();
+        ctx.moveTo(lineStart.x, lineStart.y);
+        ctx.lineTo(lineEnd.x, lineEnd.y);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 2. 畫波
+        ctx.lineWidth = 2; // VPython thickness 0.05 scaling
+        waves.forEach(w => {
+            let pos = toCanvas(w.x, w.y);
+            let radiusPx = w.r * SCALE;
+            
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, radiusPx, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.stroke();
+        });
+
+        // 3. 畫觀察者
+        observers.forEach(obs => {
+            let pos = toCanvas(obs.x, obs.y);
+            let rPx = obs.r * SCALE * 2; // 稍微放大一點比較好點選看
+
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, rPx, 0, Math.PI * 2);
+            ctx.fillStyle = obs.color;
+            ctx.fill();
+
+            // 畫標籤
+            ctx.fillStyle = obs.baseColor;
+            ctx.font = "14px Arial";
+            ctx.textAlign = "center";
+            
+            let labelText = `${obs.name}`;
+            let freqText = (obs.f === -1) ? "音爆!" : `f = ${obs.f.toFixed(2)} Hz`;
+            
+            ctx.fillText(labelText, pos.x, pos.y + obs.labelOffY);
+            ctx.fillText(freqText, pos.x, pos.y + obs.labelOffY + 16);
+        });
+
+        // 4. 畫聲源 (紅車)
+        let srcPos = toCanvas(source.x, source.y);
+        let wPx = source.width * SCALE;
+        let hPx = source.height * SCALE;
+        
+        ctx.fillStyle = source.color;
+        // box 在 VPython 是中心點，Canvas rect 是左上角
+        ctx.fillRect(srcPos.x - wPx/2, srcPos.y - hPx/2, wPx, hPx);
+
+        // 聲源標籤
+        ctx.fillStyle = '#FF0000';
+        ctx.font = "14px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(`v = ${source.vx.toFixed(1)}`, srcPos.x, srcPos.y - 30);
+    }
+
+    // 主循環
+    function loop() {
+        // 為了模擬 VPython rate(100)，我們一幀更新多次物理
+        // 60fps 約 16ms，rate(100) 約 10ms，所以約 1.5~2 倍
+        update(); 
+        update(); 
+        
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // --- 5. 按鈕事件控制 ---
+
+    // 系統
+    const btnToggle = document.getElementById('btnToggle');
+    btnToggle.onclick = function() {
+        running = !running;
+        this.innerText = running ? "暫停" : "繼續";
+    };
+
+    // 聲源控制
+    function setSourceRight() { source.vx = 3; source.ax = 0; }
+    function setSourceLeft() { source.vx = -3; source.ax = 0; }
+    function setSourceStop() { source.vx = 0; source.ax = 0; }
+    function accelSourceRight() { source.ax = 0.5; }
+    function accelSourceLeft() { source.ax = -0.5; }
+    function stopAccel() { source.ax = 0; }
+
+    // 觀察者控制
+    function setObsRight() { observers[0].vx = 3; }
+    function setObsLeft() { observers[0].vx = -3; }
+    function setObsStop() { observers[0].vx = 0; }
+
+    // 啟動
+    requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
